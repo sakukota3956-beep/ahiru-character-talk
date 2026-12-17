@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>アヒルとおしゃべり</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <main class="app">
+    <section class="stage">
+      <img id="character" src="/images/normal.png" alt="アヒルのキャラクター" />
+      <div class="controls">
+        <button id="talk" type="button">はなしはじめる</button>
+        <p id="status" role="status">ボタンを押して、マイクに話しかけてね</p>
+      </div>
+    </section>
+    <section class="chat" aria-label="会話">
+      <ol id="log"></ol>
+    </section>
+  </main>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

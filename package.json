@@ -1,0 +1,8 @@
+{
+  "name": "ahiru-character-talk",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node --env-file=.env.local server.js"
+  }
+}

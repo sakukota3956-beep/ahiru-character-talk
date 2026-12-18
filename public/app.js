@@ -31,7 +31,6 @@ let userBubble = null;
 let charBubble = null;
 let sentenceBuffer = '';
 let speaking = false; // キャラクターが声を出している間 true（マイクを送らない）
-let firstOfReply = true; // 返事の最初の文（つなぎの言葉）をまだ読み上げに回していない
 let lastHeardAt = 0; // 最後に私の言葉が届いた時刻（出だしの速さを測る）
 let measuring = false;
 
@@ -76,13 +75,24 @@ function speak(text) {
   let job = audioCache.get(text);
   if (!job) {
     job = fetchSpeech(text);
-    if (text.length <= 12) {
+    if (text.length <= 20) {
       audioCache.set(text, job);
       job.catch(() => audioCache.delete(text));
     }
   }
   speechQueue.push(job); // 先に取りに行っておき、届いた順ではなく、言った順に鳴らす
   if (!playing) playQueue();
+}
+
+// つなぎの言葉の声を、話しかける前に作っておく（最初の声がすぐ出るように）
+function preloadFillers(fillers) {
+  for (const f of fillers) {
+    const text = `${f}。`;
+    if (audioCache.has(text)) continue;
+    const job = fetchSpeech(text);
+    audioCache.set(text, job);
+    job.catch(() => audioCache.delete(text));
+  }
 }
 
 function fetchSpeech(text) {
@@ -154,19 +164,17 @@ function startMouthLoop() {
 }
 
 // 返事の文字を、文の区切りでまとめて読み上げる
-// 最初の文（つなぎの言葉）は「、」でも区切り、続きを待たずにすぐ読み上げる
-const FIRST_END = /^[\s\S]*?[。、！？!?…\n]+/;
+// 最初の文（つなぎの言葉）は、続きを待たずに届いたらすぐ読み上げる
 const SENTENCE_END = /^[\s\S]*?[。！？!?\n]+/;
 
 function pushReplyText(text) {
   sentenceBuffer += text;
   let m;
-  while ((m = sentenceBuffer.match(firstOfReply ? FIRST_END : SENTENCE_END))) {
+  while ((m = sentenceBuffer.match(SENTENCE_END))) {
     const sentence = m[0].trim();
     sentenceBuffer = sentenceBuffer.slice(m[0].length);
     if (sentence) {
       speak(sentence);
-      firstOfReply = false;
     }
   }
 }
@@ -176,7 +184,6 @@ function flushReply() {
   sentenceBuffer = '';
   if (rest) speak(rest);
   charBubble = null;
-  firstOfReply = true;
 }
 
 // ---------- Gemini Live ----------
@@ -262,8 +269,9 @@ async function start() {
 
     const res = await fetch('/api/session', { method: 'POST' });
     if (!res.ok) throw new Error(await res.text());
-    const { token, poses } = await res.json();
+    const { token, poses, fillers } = await res.json();
     preloadImages(poses);
+    preloadFillers(fillers ?? []);
     setPose(poses.includes('normal') ? 'normal' : poses[0]);
 
     ws = new WebSocket(`${WS_URL}?access_token=${encodeURIComponent(token)}`);
@@ -273,7 +281,9 @@ async function start() {
       stopMic();
       ws = null;
       setTalkButton(false);
-      setStatus(e.code === 1000 ? 'おしゃべりを終わりました' : `接続が切れました（${e.code} ${e.reason || ''}）。もう一度ボタンを押してね`);
+      if (e.code === 1000) setStatus('おしゃべりを終わりました');
+      else if (/quota/i.test(e.reason)) setStatus('Gemini の無料の利用枠を使い切りました。しばらく時間をおいてから試してね');
+      else setStatus(`接続が切れました（${e.code} ${e.reason || ''}）。もう一度ボタンを押してね`);
     };
     setTalkButton(true);
   } catch (err) {

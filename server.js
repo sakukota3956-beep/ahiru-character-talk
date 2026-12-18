@@ -34,6 +34,20 @@ function parsePoses(markdown) {
   return poses.length ? poses : [{ name: 'normal', description: 'ふつう' }];
 }
 
+// character.md の「つなぎの言葉は…」の下の「  - 言葉：説明」を読み取る
+function parseFillers(markdown) {
+  const lines = markdown.split('\n');
+  const at = lines.findIndex((l) => l.includes('つなぎの言葉は'));
+  if (at < 0) return [];
+  const fillers = [];
+  for (const line of lines.slice(at + 1)) {
+    const m = line.match(/^\s+-\s*(.+?)\s*[：:]/);
+    if (!m) break;
+    fillers.push(m[1]);
+  }
+  return fillers;
+}
+
 function buildSystemPrompt(markdown, poses) {
   return [
     markdown.trim(),
@@ -88,13 +102,13 @@ async function createGeminiToken() {
   });
   if (!res.ok) throw new Error(`Gemini トークン作成に失敗: ${res.status} ${await res.text()}`);
   const { name } = await res.json();
-  return { token: name, poses: poses.map((p) => p.name) };
+  return { token: name, poses: poses.map((p) => p.name), fillers: parseFillers(markdown) };
 }
 
 let ttsCharsUsed = 0;
 // つなぎの言葉のような短い文は、一度作った声を使い回す（速くなり、文字数も減らせる）
 const ttsCache = new Map();
-const CACHE_MAX_CHARS = 12;
+const CACHE_MAX_CHARS = 20;
 
 async function textToSpeech(text) {
   if (ttsCache.has(text)) {
